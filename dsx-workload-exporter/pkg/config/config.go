@@ -241,7 +241,7 @@ func (l *Loader) Load() (Config, error) {
 				return Config{}, fmt.Errorf("config file %s: %w", path, err)
 			}
 			// Kinds errors cannot name their setting, so check the lists here first.
-			// The full decode below reports values of the wrong shape.
+			// The full decode below reports a selection of the wrong shape.
 			var lists struct {
 				Selection struct{ IgnoredOwnerKinds, RequiredWatchKinds json.RawMessage } `json:"selection"`
 			}
@@ -250,9 +250,12 @@ func (l *Loader) Load() (Config, error) {
 				name string
 				raw  json.RawMessage
 			}{{"ignoredOwnerKinds", lists.Selection.IgnoredOwnerKinds}, {"requiredWatchKinds", lists.Selection.RequiredWatchKinds}} {
-				var values []string
-				if json.Unmarshal(list.raw, &values) != nil {
+				if len(list.raw) == 0 {
 					continue
+				}
+				var values []string
+				if err := json.Unmarshal(list.raw, &values); err != nil {
+					return Config{}, fmt.Errorf("config file %s: selection.%s must be a list of group/version/Kind or version/Kind strings: %w", path, list.name, err)
 				}
 				if _, err := parseKinds(values); err != nil {
 					return Config{}, fmt.Errorf("config file %s: selection.%s%w", path, list.name, err)
@@ -358,7 +361,7 @@ func (cfg Config) Validate() error {
 		seen := map[schema.GroupVersionKind]bool{}
 		for i, kind := range list.kinds {
 			text := kind.GroupVersion().String() + "/" + kind.Kind
-			if !isValidKind(kind) {
+			if !controller.IsValidGroupVersionKind(kind) {
 				return fmt.Errorf("selection.%s[%d]: invalid kind %q", list.name, i, text)
 			}
 			if seen[kind] {

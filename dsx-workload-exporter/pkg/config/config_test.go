@@ -441,6 +441,27 @@ var _ = Describe("selection kind syntax", func() {
 		Entry("inner whitespace", "selection: {requiredWatchKinds: [v1/Pod, 'ap ps/v1/Deployment']}\n", `selection.requiredWatchKinds[1]: invalid kind "ap ps/v1/Deployment": every segment must be nonempty and exact`),
 	)
 
+	DescribeTable("names the setting when its value is not a list of strings",
+		func(content, setting string) {
+			_, err := loadConfig(content, nil)
+			Expect(err).To(MatchError(ContainSubstring("selection." + setting + " must be a list of group/version/Kind or version/Kind strings")))
+		},
+		Entry("scalar requiredWatchKinds", "selection: {requiredWatchKinds: v1/Pod}\n", "requiredWatchKinds"),
+		Entry("scalar ignoredOwnerKinds", "selection: {ignoredOwnerKinds: v1/Pod}\n", "ignoredOwnerKinds"),
+		Entry("number in the list", "selection: {requiredWatchKinds: [v1/Pod, 5]}\n", "requiredWatchKinds"),
+	)
+
+	DescribeTable("loads kind settings with no entries",
+		func(content string) {
+			cfg, err := loadConfig(content, nil)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.Selection.RequiredWatchKinds).To(BeEmpty())
+		},
+		Entry("unset", "selection: {excludeCompletedPods: true}\n"),
+		Entry("null", "selection: {requiredWatchKinds: null}\n"),
+		Entry("empty list", "selection: {requiredWatchKinds: []}\n"),
+	)
+
 	DescribeTable("loads well-formed kinds in both settings",
 		func(list string, want []schema.GroupVersionKind) {
 			cfg, err := loadConfig("selection:\n  ignoredOwnerKinds: "+list+"\n  requiredWatchKinds: "+list+"\n", nil)

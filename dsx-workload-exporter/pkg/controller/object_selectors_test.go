@@ -86,6 +86,8 @@ var _ = Describe("Object selectors", func() {
 			Entry("invalid apiVersion", []ObjectSelector{{APIVersion: "example.org/", Kind: "Workload"}}),
 			Entry("invalid group", []ObjectSelector{{APIVersion: "bad group/v1", Kind: "Workload"}}),
 			Entry("invalid kind", []ObjectSelector{{APIVersion: "v1", Kind: "*"}}),
+			Entry("kind starting with a digit", []ObjectSelector{{APIVersion: "v1", Kind: "1Pod"}}),
+			Entry("kind ending with a hyphen", []ObjectSelector{{APIVersion: "v1", Kind: "Pod-"}}),
 			Entry("duplicate exact GVK", []ObjectSelector{valid, valid}),
 			Entry("duplicate global", []ObjectSelector{{}, {}}),
 			Entry("invalid exact GVK selector", []ObjectSelector{{APIVersion: "v1", Kind: "Pod", Selector: invalidSelector}}),
@@ -97,6 +99,7 @@ var _ = Describe("Object selectors", func() {
 				Expect(ValidateObjectSelectors(rules)).To(Succeed())
 			},
 			Entry("one exact GVK", []ObjectSelector{valid}),
+			Entry("CRD kind with an inner hyphen", []ObjectSelector{{APIVersion: "example.org/v1", Kind: "Training-Job"}}),
 			Entry("global and exact GVK", []ObjectSelector{{}, valid}),
 			Entry("different versions of the same kind", []ObjectSelector{valid, {APIVersion: "example.org/v2", Kind: "Workload"}}),
 		)

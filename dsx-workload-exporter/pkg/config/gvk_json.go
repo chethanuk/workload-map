@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/dsx-ai-factory/workload-map/dsx-workload-exporter/pkg/controller"
 )
@@ -50,7 +49,7 @@ func parseKinds(values []string) (Kinds, error) {
 			return nil, fmt.Errorf("[%d]: invalid kind %q: every segment must be nonempty and exact", i, value)
 		}
 		gvk := gv.WithKind(kind)
-		if !isValidKind(gvk) {
+		if !controller.IsValidGroupVersionKind(gvk) {
 			return nil, fmt.Errorf("[%d]: invalid kind %q", i, value)
 		}
 		if !seen[gvk] {
@@ -59,12 +58,6 @@ func parseKinds(values []string) (Kinds, error) {
 		}
 	}
 	return parsed, nil
-}
-
-// isValidKind checks group and version like rootSelectors. The kind uses the
-// apiextensions CRD kind rule, so existing hyphenated CRD kinds keep loading.
-func isValidKind(gvk schema.GroupVersionKind) bool {
-	return controller.IsValidGroupVersion(gvk.GroupVersion()) && len(validation.IsDNS1035Label(strings.ToLower(gvk.Kind))) == 0
 }
 
 func (k Kinds) MarshalJSON() ([]byte, error) {

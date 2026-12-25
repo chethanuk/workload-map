@@ -5,6 +5,7 @@ package controller
 
 import (
 	"fmt"
+	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -21,11 +22,13 @@ type ObjectSelector struct {
 	Selector   *metav1.LabelSelector `json:"selector" yaml:"selector"`
 }
 
-// IsValidGroupVersion reports whether gv has an optional DNS-1123 subdomain group
-// and a DNS-1035 label version.
-func IsValidGroupVersion(gv schema.GroupVersion) bool {
-	return len(validation.IsDNS1035Label(gv.Version)) == 0 &&
-		(gv.Group == "" || len(validation.IsDNS1123Subdomain(gv.Group)) == 0)
+// IsValidGroupVersionKind reports whether gvk has an optional DNS-1123 subdomain
+// group, a DNS-1035 label version, and a kind that follows the apiextensions CRD
+// kind rule, which allows inner hyphens.
+func IsValidGroupVersionKind(gvk schema.GroupVersionKind) bool {
+	return len(validation.IsDNS1035Label(gvk.Version)) == 0 &&
+		(gvk.Group == "" || len(validation.IsDNS1123Subdomain(gvk.Group)) == 0) &&
+		len(validation.IsDNS1035Label(strings.ToLower(gvk.Kind))) == 0
 }
 
 func compileObjectSelectors(rules []ObjectSelector) (map[schema.GroupVersionKind]labels.Selector, error) {
@@ -34,10 +37,10 @@ func compileObjectSelectors(rules []ObjectSelector) (map[schema.GroupVersionKind
 		var gvk schema.GroupVersionKind
 		if rule.APIVersion != "" || rule.Kind != "" {
 			gv, err := schema.ParseGroupVersion(rule.APIVersion)
-			if err != nil || !IsValidGroupVersion(gv) || len(validation.IsCIdentifier(rule.Kind)) != 0 {
+			gvk = gv.WithKind(rule.Kind)
+			if err != nil || !IsValidGroupVersionKind(gvk) {
 				return nil, fmt.Errorf("selection.rootSelectors[%d] requires both a valid apiVersion and kind, or neither: %q %q", i, rule.APIVersion, rule.Kind)
 			}
-			gvk = gv.WithKind(rule.Kind)
 		}
 		if _, exists := result[gvk]; exists {
 			if gvk.Empty() {

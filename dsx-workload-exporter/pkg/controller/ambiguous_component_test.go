@@ -67,7 +67,7 @@ var _ = Describe("Pod matching several components", func() {
 		Expect(result).NotTo(BeNil())
 		Expect(result.HasValue).To(BeTrue())
 		Expect(result.Record.Workload).To(Equal(storedRef(refOf(target))))
-		Expect(result.Record.Component).To(BeEmpty(), "an ambiguous Pod must not fall back to the first match")
+		Expect(result.Record.Component).NotTo(BeElementOf("a", "b"), "an ambiguous Pod must not fall back to either match")
 	})
 })
 

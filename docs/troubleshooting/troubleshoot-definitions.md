@@ -48,6 +48,14 @@ error: 2 finding(s) in my-workload.yaml
 The pod-group check applies to the older `gangScheduling.podGroups` format. The validator does not check that the `componentName` of each subgroup in the `podGroup` format names an existing component, so check it yourself. The `kli validate` command does not return the `karta is nil` error. For an empty file, it reports the missing fields of the root component instead.
 </Note>
 
+## Pod Matching Errors
+
+The following error appears when the SDK or the exporter matches a pod to a component. The validator does not report it, because it depends on the labels and fields of real pods.
+
+| Error message | Cause | Fix |
+| --- | --- | --- |
+| `pod <name> matches multiple components: <components>` | The type selectors of the listed components all match the pod. | Make the type selectors mutually exclusive, so that each pod matches one component. |
+
 ## Silent Mistakes
 
 The following mistakes pass validation but lead to a wrong status, missing pods, or no effect. Check them first when a definition validates but behaves incorrectly.

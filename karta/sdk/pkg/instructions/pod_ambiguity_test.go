@@ -69,7 +69,7 @@ var _ = Describe("InferPodComponent with overlapping selectors", func() {
 	trainPod := podWith(map[string]string{"role": "train"}, nil)
 
 	DescribeTable("resolves a pod against every pod-bearing component",
-		func(leaves []leafSpec, wantName, wantErr string) {
+		func(leaves []leafSpec, wantName, wantErr string, wantAmbiguous []string) {
 			summary, err := NewStructureSummary(kartaWithLeaves(leaves...))
 			Expect(err).NotTo(HaveOccurred())
 			before := append([]string(nil), summary.leafComponents...)
@@ -82,38 +82,43 @@ var _ = Describe("InferPodComponent with overlapping selectors", func() {
 			} else {
 				Expect(err).To(MatchError(ContainSubstring(wantErr)))
 			}
+			var ambiguous *AmbiguousPodComponentError
+			Expect(errors.As(err, &ambiguous)).To(Equal(wantAmbiguous != nil), "got %v", err)
+			if wantAmbiguous != nil {
+				Expect(*ambiguous).To(Equal(AmbiguousPodComponentError{PodName: "p", Components: wantAmbiguous}))
+			}
 			Expect(summary.leafComponents).To(Equal(before), "leaf order is shared state and must not change")
 		},
 		Entry("two-way overlap names both components, sorted",
 			[]leafSpec{{"worker", matchRoleTrain}, {"master", matchRoleTrain}},
-			"", "pod p matches multiple components: master, worker"),
+			"", "pod p matches multiple components: master, worker", []string{"master", "worker"}),
 		Entry("three-way overlap names all components, sorted",
 			[]leafSpec{{"c", matchRoleTrain}, {"a", matchRoleTrain}, {"b", matchRoleTrain}},
-			"", "matches multiple components: a, b, c"),
+			"", "matches multiple components: a, b, c", []string{"a", "b", "c"}),
 		Entry("three-way overlap in reversed definition order gives the same error",
 			[]leafSpec{{"b", matchRoleTrain}, {"a", matchRoleTrain}, {"c", matchRoleTrain}},
-			"", "matches multiple components: a, b, c"),
+			"", "matches multiple components: a, b, c", []string{"a", "b", "c"}),
 		Entry("selector error before a match is returned",
 			[]leafSpec{{"leaf1", invalidJQ}, {"leaf2", matchRoleTrain}},
-			"", "failed to check if pod matches component leaf1"),
+			"", "failed to check if pod matches component leaf1", nil),
 		Entry("selector error after a match is no longer hidden",
 			[]leafSpec{{"leaf1", matchRoleTrain}, {"leaf2", invalidJQ}},
-			"", "failed to check if pod matches component leaf2"),
+			"", "failed to check if pod matches component leaf2", nil),
 		Entry("selector error wins over an ambiguity seen before it",
 			[]leafSpec{{"a", matchRoleTrain}, {"b", matchRoleTrain}, {"c", invalidJQ}},
-			"", "failed to check if pod matches component c"),
+			"", "failed to check if pod matches component c", nil),
 		Entry("component without a pod selector is skipped",
 			[]leafSpec{{"plain", nil}, {"trainer", matchRoleTrain}},
-			"trainer", ""),
+			"trainer", "", nil),
 		Entry("single match among non-matching components",
 			[]leafSpec{{"server", matchNothing}, {"trainer", matchRoleTrain}},
-			"trainer", ""),
+			"trainer", "", nil),
 		Entry("only the matching components are named, sorted",
 			[]leafSpec{{"z", matchRoleTrain}, {"server", matchNothing}, {"plain", nil}, {"m", matchRoleTrain}},
-			"", "matches multiple components: m, z"),
+			"", "matches multiple components: m, z", []string{"m", "z"}),
 		Entry("no match keeps the existing error",
 			[]leafSpec{{"server", matchNothing}, {"other", matchNothing}},
-			"", "no component found for pod p"),
+			"", "no component found for pod p", nil),
 	)
 
 	It("treats every pod spec format as pod-bearing", func() {

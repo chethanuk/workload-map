@@ -253,9 +253,14 @@ func (l *Loader) Load() (Config, error) {
 				if len(list.raw) == 0 {
 					continue
 				}
-				var values []string
-				if err := json.Unmarshal(list.raw, &values); err != nil {
+				var entries []any
+				if err := json.Unmarshal(list.raw, &entries); err != nil {
 					return Config{}, fmt.Errorf("config file %s: selection.%s must be a list of group/version/Kind or version/Kind strings: %w", path, list.name, err)
+				}
+				// The text of a non-string is never a valid kind, so parseKinds reports its index.
+				values := make([]string, len(entries))
+				for i, entry := range entries {
+					values[i] = fmt.Sprint(entry)
 				}
 				if _, err := parseKinds(values); err != nil {
 					return Config{}, fmt.Errorf("config file %s: selection.%s%w", path, list.name, err)

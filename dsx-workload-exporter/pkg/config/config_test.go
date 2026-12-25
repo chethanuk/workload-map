@@ -434,6 +434,7 @@ var _ = Describe("selection kind syntax", func() {
 		Entry("repeat before a bad version", "selection: {requiredWatchKinds: [v1/Pod, v1/Pod, apps/V1/Deployment]}\n", `selection.requiredWatchKinds[2]: invalid kind "apps/V1/Deployment"`),
 		Entry("padded repeat before a bad kind", "selection: {ignoredOwnerKinds: [' v1/Pod ', v1/Pod, v1/Pod!]}\n", `selection.ignoredOwnerKinds[2]: invalid kind "v1/Pod!"`),
 		Entry("kind only", "selection: {requiredWatchKinds: [v1/Pod, Pod]}\n", `selection.requiredWatchKinds[1]: invalid kind "Pod": expected group/version/Kind or version/Kind`),
+		Entry("number", "selection: {requiredWatchKinds: [v1/Pod, 5]}\n", `selection.requiredWatchKinds[1]: invalid kind "5": expected group/version/Kind or version/Kind`),
 		Entry("extra segment", "selection: {requiredWatchKinds: [apps/v1/Deployment/extra]}\n", `selection.requiredWatchKinds[0]: invalid kind "apps/v1/Deployment/extra": expected group/version/Kind or version/Kind`),
 		Entry("empty group", "selection: {ignoredOwnerKinds: [v1/Pod, /v1/Pod]}\n", `selection.ignoredOwnerKinds[1]: invalid kind "/v1/Pod": every segment must be nonempty and exact`),
 		Entry("empty version", "selection: {ignoredOwnerKinds: [apps//Deployment]}\n", `selection.ignoredOwnerKinds[0]: invalid kind "apps//Deployment": every segment must be nonempty and exact`),
@@ -441,14 +442,13 @@ var _ = Describe("selection kind syntax", func() {
 		Entry("inner whitespace", "selection: {requiredWatchKinds: [v1/Pod, 'ap ps/v1/Deployment']}\n", `selection.requiredWatchKinds[1]: invalid kind "ap ps/v1/Deployment": every segment must be nonempty and exact`),
 	)
 
-	DescribeTable("names the setting when its value is not a list of strings",
+	DescribeTable("names the setting when its value is not a list",
 		func(content, setting string) {
 			_, err := loadConfig(content, nil)
 			Expect(err).To(MatchError(ContainSubstring("selection." + setting + " must be a list of group/version/Kind or version/Kind strings")))
 		},
 		Entry("scalar requiredWatchKinds", "selection: {requiredWatchKinds: v1/Pod}\n", "requiredWatchKinds"),
 		Entry("scalar ignoredOwnerKinds", "selection: {ignoredOwnerKinds: v1/Pod}\n", "ignoredOwnerKinds"),
-		Entry("number in the list", "selection: {requiredWatchKinds: [v1/Pod, 5]}\n", "requiredWatchKinds"),
 	)
 
 	DescribeTable("loads kind settings with no entries",

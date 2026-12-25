@@ -221,7 +221,8 @@ func validateKubernetesObject(u *unstructured.Unstructured) error {
 
 // checkWorkloadType verifies that the workload's apiVersion and kind equal the
 // kind of the root definition indexed at construction, exactly and in canonical
-// form. It reads the type on every call, so a later change is never hidden.
+// form. It runs at each lookup. A returned component is not checked again, so an
+// edit made between the lookup and the first extraction goes unnoticed.
 func (f *ComponentFactory) checkWorkloadType() error {
 	if f.rootKind == nil {
 		return fmt.Errorf("karta root component %q declares no kind", f.rootName)

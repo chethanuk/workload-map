@@ -30,7 +30,7 @@ type runner struct {
 	jsonOnce   sync.Once
 	objectData any
 	jsonErr    error
-	// converted is set only after objectData or jsonErr is stored.
+	// converted is set when the conversion ends, after objectData or jsonErr is stored.
 	converted atomic.Bool
 }
 

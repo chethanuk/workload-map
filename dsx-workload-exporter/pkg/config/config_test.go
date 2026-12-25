@@ -457,7 +457,7 @@ var _ = Describe("selection kind syntax", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Selection.RequiredWatchKinds).To(BeEmpty())
 		},
-		Entry("unset", "selection: {excludeCompletedPods: true}\n"),
+		Entry("unset", "selection: {ignoredOwnerKinds: [v1/Pod]}\n"),
 		Entry("null", "selection: {requiredWatchKinds: null}\n"),
 		Entry("empty list", "selection: {requiredWatchKinds: []}\n"),
 	)

@@ -4,6 +4,7 @@
 package resource
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -430,7 +431,7 @@ var _ = Describe("ComponentFactory workload type check", func() {
 		})
 	}
 
-	It("reports a workload the accessor cannot convert", func() {
+	It("reports a workload the accessor cannot convert at the first extraction", func() {
 		obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(types.NewPyFlowObject())
 		Expect(err).NotTo(HaveOccurred())
 		// A channel cannot be marshalled, so any JSON conversion of the workload fails.
@@ -438,8 +439,84 @@ var _ = Describe("ComponentFactory workload type check", func() {
 		workload := &unstructured.Unstructured{Object: obj}
 
 		for _, constructor := range constructors {
-			_, err = constructor.newFactory(types.PyFlowKarta(), workload).GetComponent("master")
-			Expect(err).To(MatchError(ContainSubstring("failed to read workload")))
+			component, err := constructor.newFactory(types.PyFlowKarta(), workload).GetComponent("master")
+			Expect(err).NotTo(HaveOccurred())
+			_, err = component.GetPodTemplateSpec(context.Background())
+			Expect(err).To(MatchError(ContainSubstring("failed to marshal value to JSON")))
+		}
+	})
+
+	DescribeTable("gives the same answer before and after the workload is converted",
+		func(newObject func() KubernetesObject, wantErr string) {
+			for _, constructor := range constructors {
+				for _, convertFirst := range []bool{false, true} {
+					factory := constructor.newFactory(types.PyFlowKarta(), newObject())
+					if convertFirst {
+						_, err := factory.accessor.GetObject()
+						Expect(err).NotTo(HaveOccurred())
+					}
+					_, err := factory.GetRootComponent()
+					if wantErr == "" {
+						Expect(err).NotTo(HaveOccurred())
+						continue
+					}
+					Expect(err).To(MatchError(wantErr))
+				}
+			}
+		},
+		Entry("typed", func() KubernetesObject { return types.NewPyFlowObject() }, ""),
+		Entry("typed with a non-canonical apiVersion", func() KubernetesObject { return pyflowWithType("/v1", "PyFlow") },
+			`workload has malformed apiVersion "/v1"`),
+		Entry("typed without a kind", func() KubernetesObject { return pyflowWithType("jobs.example.com/v1", "") },
+			"workload is missing apiVersion or kind"),
+		Entry("unstructured", unstructuredWithType("jobs.example.com/v1", "PyFlow"), ""),
+		Entry("unstructured of another kind", unstructuredWithType("jobs.example.com/v1", "Reactor"),
+			"workload type mismatch: expected jobs.example.com/v1 PyFlow; got jobs.example.com/v1 Reactor"),
+		Entry("unstructured without an apiVersion", unstructuredWithType(nil, "PyFlow"), "workload is missing apiVersion or kind"),
+		Entry("unstructured without a kind", unstructuredWithType("jobs.example.com/v1", nil), "workload is missing apiVersion or kind"),
+		Entry("unstructured with a numeric apiVersion", unstructuredWithType(int64(1), "PyFlow"),
+			"workload has malformed apiVersion: float64, expected string"),
+		Entry("unstructured with a map as kind", unstructuredWithType("jobs.example.com/v1", map[string]any{"a": "b"}),
+			"workload has malformed kind: map[string]interface {}, expected string"),
+	)
+
+	It("keeps an edit of the working copy out of an unstructured source", func() {
+		source := unstructuredWithType("jobs.example.com/v1", "PyFlow")().(*unstructured.Unstructured)
+		factory := NewComponentFactoryFromObject(types.PyFlowKarta(), source)
+		working, err := factory.GetResource()
+		Expect(err).NotTo(HaveOccurred())
+		working.(*unstructured.Unstructured).Object["kind"] = "Reactor"
+		working.(*unstructured.Unstructured).Object["metadata"].(map[string]any)["name"] = "edited"
+
+		Expect(source.GetKind()).To(Equal("PyFlow"))
+		Expect(source.GetName()).To(Equal("test"))
+		_, err = factory.GetRootComponent()
+		Expect(err).To(MatchError(ErrWorkloadTypeMismatch))
+	})
+
+	It("checks the type while another goroutine runs the first extraction", func() {
+		object, err := runtime.DefaultUnstructuredConverter.ToUnstructured(types.NewPyFlowObject())
+		Expect(err).NotTo(HaveOccurred())
+		for range 50 {
+			factory := NewComponentFactoryFromObject(types.PyFlowKarta(), &unstructured.Unstructured{Object: object})
+			master, err := factory.GetComponent("master")
+			Expect(err).NotTo(HaveOccurred())
+
+			errs := make(chan error, 8)
+			for i := range cap(errs) {
+				go func() {
+					if i%2 == 0 {
+						_, err := factory.GetComponent("master")
+						errs <- err
+						return
+					}
+					_, err := master.GetPodTemplateSpec(context.Background())
+					errs <- err
+				}()
+			}
+			for range cap(errs) {
+				Expect(<-errs).NotTo(HaveOccurred())
+			}
 		}
 	})
 
@@ -495,6 +572,20 @@ var _ = Describe("ComponentFactory workload type check", func() {
 		})
 	})
 })
+
+// unstructuredWithType builds a workload whose apiVersion and kind can hold any value; nil leaves the field out.
+func unstructuredWithType(apiVersion, kind any) func() KubernetesObject {
+	return func() KubernetesObject {
+		object := map[string]any{"metadata": map[string]any{"name": "test"}}
+		if apiVersion != nil {
+			object["apiVersion"] = apiVersion
+		}
+		if kind != nil {
+			object["kind"] = kind
+		}
+		return &unstructured.Unstructured{Object: object}
+	}
+}
 
 // workloadOfKind returns a minimal workload map carrying the given type.
 func workloadOfKind(kind *v1alpha1.GroupVersionKind) map[string]interface{} {

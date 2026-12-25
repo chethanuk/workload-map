@@ -227,12 +227,19 @@ func (f *ComponentFactory) checkWorkloadType() error {
 		return fmt.Errorf("karta root component %q declares no kind", f.rootName)
 	}
 	// A typed-nil *Accessor is non-nil as an interface but panics in GetObject.
-	if a, ok := f.accessor.(*Accessor); f.accessor == nil || (ok && a == nil) {
+	a, ok := f.accessor.(*Accessor)
+	if f.accessor == nil || (ok && a == nil) {
 		return fmt.Errorf("workload accessor is nil")
 	}
-	object, err := f.accessor.GetObject()
-	if err != nil {
-		return fmt.Errorf("failed to read workload: %w", err)
+	var object map[string]interface{}
+	if ok {
+		object = a.unconvertedObject()
+	}
+	if object == nil {
+		var err error
+		if object, err = f.accessor.GetObject(); err != nil {
+			return fmt.Errorf("failed to read workload: %w", err)
+		}
 	}
 	rawAPIVersion, rawKind := object["apiVersion"], object["kind"]
 	if rawAPIVersion == nil || rawAPIVersion == "" || rawKind == nil || rawKind == "" {

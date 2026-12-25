@@ -1296,7 +1296,7 @@ var _ = Describe("Gang Scheduling", func() {
 			calculate := func(karta *v1alpha1.Karta, obj *unstructured.Unstructured, componentName string) (int32, error) {
 				summary, err := NewStructureSummary(karta)
 				Expect(err).NotTo(HaveOccurred())
-				factory := resource.NewComponentFactoryFromObject(karta, obj)
+				factory := newMatchingFactory(karta, obj)
 				return CalculateSubtreeScale(ctx, componentName, nil, factory, summary)
 			}
 

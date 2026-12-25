@@ -373,7 +373,7 @@ var _ = Describe("Pod Utils", func() {
 
 			DescribeTable("should return the matching instance ID when instance IDs repeat",
 				func(instanceIds []string) {
-					factory = resource.NewComponentFactory(karta, mockAccessor)
+					factory = resource.NewComponentFactory(withTestRootKind(karta), mockAccessor)
 
 					mockAccessor.EXPECT().
 						ExtractInstanceIds(ctx, karta.Spec.StructureDefinition.RootComponent).

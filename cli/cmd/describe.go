@@ -379,16 +379,23 @@ func noDefinitionForType(token string) error {
 // retries with one is not sent to an ambiguity error. Under catalogOnly no
 // cluster definition is read, so no hint suggests applying one.
 func unsupportedVersion(resolver *definitions.Resolver, gvk schema.GroupVersionKind, catalogOnly bool) error {
-	var versions []string
-	// The hint names the definition's spelling, so a kind that differs only in case is corrected.
+	// The hint names one spelling of the kind with its own versions: the requested one if a
+	// definition covers it, else the first listed, so a kind that differs only in case is corrected.
 	covered := gvk.GroupKind()
+	versionsByKind := map[schema.GroupKind][]string{}
 	for _, def := range resolver.ListAll() {
 		root := catalog.RootKey(def.Karta)
 		if def.Status == definitions.StatusActive && root.Group == gvk.Group && strings.EqualFold(root.Kind, gvk.Kind) {
-			covered = root.GroupKind()
-			versions = append(versions, root.Version)
+			if len(versionsByKind) == 0 {
+				covered = root.GroupKind()
+			}
+			versionsByKind[root.GroupKind()] = append(versionsByKind[root.GroupKind()], root.Version)
 		}
 	}
+	if _, ok := versionsByKind[gvk.GroupKind()]; ok {
+		covered = gvk.GroupKind()
+	}
+	versions := versionsByKind[covered]
 	if len(versions) == 0 {
 		miss := noDefinitionFor(gvk)
 		if catalogOnly {
@@ -398,8 +405,7 @@ func unsupportedVersion(resolver *definitions.Resolver, gvk schema.GroupVersionK
 	}
 	// Most stable first, as get lists a kind's versions.
 	slices.SortFunc(versions, func(a, b string) int { return version.CompareKubeAwareVersionStrings(b, a) })
-	// An active definition is the only claimant of its GVK, so only kinds that differ in case can repeat a version.
-	available := strings.Join(slices.Compact(versions), ", ")
+	available := strings.Join(versions, ", ")
 	miss := noDefinitionFor(gvk)
 	miss.err = fmt.Errorf("%w; available versions: %s", miss.err, available)
 	miss.subject.Hint = fmt.Sprintf("definitions cover %s at versions: %s; write the manifest at one of them",

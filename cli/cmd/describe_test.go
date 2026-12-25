@@ -780,6 +780,9 @@ func TestUnsupportedVersionNamesResolvableVersions(t *testing.T) {
 	job := func(name, group, version string) *v1alpha1.Karta {
 		return newTestKarta(name, v1alpha1.GroupVersionKind{Group: group, Version: version, Kind: "Job"}, "job", nil)
 	}
+	lowerJob := func(name, version string) *v1alpha1.Karta {
+		return newTestKarta(name, v1alpha1.GroupVersionKind{Group: "batch", Version: version, Kind: "job"}, "job", nil)
+	}
 	requested := schema.GroupVersionKind{Group: "batch", Version: "v3", Kind: "Job"}
 	tests := []struct {
 		name      string
@@ -821,6 +824,25 @@ func TestUnsupportedVersionNamesResolvableVersions(t *testing.T) {
 			name:      "kind differs only in case",
 			kartas:    []*v1alpha1.Karta{job("a", "batch", "v1")},
 			gvk:       schema.GroupVersionKind{Group: "batch", Version: "v3", Kind: "job"},
+			available: "v1",
+			covered:   "Job.batch",
+		},
+		{
+			name:      "two spellings: only versions of the requested one",
+			kartas:    []*v1alpha1.Karta{job("a", "batch", "v1"), lowerJob("b", "v2")},
+			gvk:       requested,
+			available: "v1",
+		},
+		{
+			name:      "two spellings: the requested one listed last",
+			kartas:    []*v1alpha1.Karta{job("a", "batch", "v2"), lowerJob("b", "v1")},
+			gvk:       requested,
+			available: "v2",
+		},
+		{
+			name:      "two spellings, neither requested: versions of one spelling",
+			kartas:    []*v1alpha1.Karta{job("a", "batch", "v1"), lowerJob("b", "v2")},
+			gvk:       schema.GroupVersionKind{Group: "batch", Version: "v3", Kind: "JOB"},
 			available: "v1",
 			covered:   "Job.batch",
 		},

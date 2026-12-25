@@ -234,11 +234,14 @@ var _ = Describe("ComponentFactory", func() {
 
 var _ = Describe("ComponentFactory workload type check", func() {
 	// constructors covers both ways a caller can build a factory over an object.
-	constructors := map[string]func(*v1alpha1.Karta, KubernetesObject) *ComponentFactory{
-		"NewComponentFactoryFromObject": NewComponentFactoryFromObject,
-		"NewComponentFactory": func(k *v1alpha1.Karta, obj KubernetesObject) *ComponentFactory {
+	constructors := []struct {
+		name       string
+		newFactory func(*v1alpha1.Karta, KubernetesObject) *ComponentFactory
+	}{
+		{"NewComponentFactoryFromObject", NewComponentFactoryFromObject},
+		{"NewComponentFactory", func(k *v1alpha1.Karta, obj KubernetesObject) *ComponentFactory {
 			return NewComponentFactory(k, NewAccessor(execution.NewDefaultRunner(obj)))
-		},
+		}},
 	}
 
 	pyflowWithType := func(apiVersion, kind string) KubernetesObject {
@@ -248,8 +251,9 @@ var _ = Describe("ComponentFactory workload type check", func() {
 		return obj
 	}
 
-	for name, newFactory := range constructors {
-		Context("built with "+name, func() {
+	for _, constructor := range constructors {
+		newFactory := constructor.newFactory
+		Context("built with "+constructor.name, func() {
 			DescribeTable("root and child components",
 				func(obj KubernetesObject, wantErr string) {
 					factory := newFactory(types.PyFlowKarta(), obj)
@@ -284,6 +288,20 @@ var _ = Describe("ComponentFactory workload type check", func() {
 				Entry("apiVersion with three parts", pyflowWithType("a/b/c", "PyFlow"), `malformed apiVersion "a/b/c"`),
 				Entry("apiVersion with an empty version", pyflowWithType("apps/", "PyFlow"), `malformed apiVersion "apps/"`),
 				Entry("apiVersion with a leading slash", pyflowWithType("/v1", "PyFlow"), `malformed apiVersion "/v1"`),
+			)
+
+			DescribeTable("returns type errors that callers can match",
+				func(obj KubernetesObject, want, other error) {
+					factory := newFactory(types.PyFlowKarta(), obj)
+					_, rootErr := factory.GetRootComponent()
+					_, childErr := factory.GetChildComponents()
+					for _, err := range []error{rootErr, childErr} {
+						Expect(errors.Is(err, want)).To(BeTrue(), "got %v", err)
+						Expect(errors.Is(err, other)).To(BeFalse(), "got %v", err)
+					}
+				},
+				Entry("another version", pyflowWithType("jobs.example.com/v2", "PyFlow"), ErrWorkloadTypeMismatch, ErrWorkloadTypeMissing),
+				Entry("empty TypeMeta", pyflowWithType("", ""), ErrWorkloadTypeMissing, ErrWorkloadTypeMismatch),
 			)
 
 			It("accepts a core v1 Pod whose group is empty on both sides", func() {
@@ -419,8 +437,8 @@ var _ = Describe("ComponentFactory workload type check", func() {
 		obj["unmarshallable"] = make(chan int)
 		workload := &unstructured.Unstructured{Object: obj}
 
-		for _, newFactory := range constructors {
-			_, err = newFactory(types.PyFlowKarta(), workload).GetComponent("master")
+		for _, constructor := range constructors {
+			_, err = constructor.newFactory(types.PyFlowKarta(), workload).GetComponent("master")
 			Expect(err).To(MatchError(ContainSubstring("failed to read workload")))
 		}
 	})

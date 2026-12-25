@@ -5,6 +5,7 @@ package resource
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
@@ -14,6 +15,13 @@ import (
 
 	"github.com/dsx-ai-factory/workload-map/karta/sdk/pkg/api/runai/v1alpha1"
 	"github.com/dsx-ai-factory/workload-map/karta/sdk/pkg/jq/execution"
+)
+
+var (
+	// ErrWorkloadTypeMismatch is returned when the workload's apiVersion and kind differ from the definition's root kind.
+	ErrWorkloadTypeMismatch = errors.New("workload type mismatch")
+	// ErrWorkloadTypeMissing is returned when the workload has no apiVersion or no kind.
+	ErrWorkloadTypeMissing = errors.New("workload is missing apiVersion or kind")
 )
 
 type ComponentReader interface {
@@ -228,7 +236,7 @@ func (f *ComponentFactory) checkWorkloadType() error {
 	}
 	rawAPIVersion, rawKind := object["apiVersion"], object["kind"]
 	if rawAPIVersion == nil || rawAPIVersion == "" || rawKind == nil || rawKind == "" {
-		return fmt.Errorf("workload is missing apiVersion or kind")
+		return ErrWorkloadTypeMissing
 	}
 	// Name the type, not the value, so a map or list here cannot flood the error.
 	apiVersion, ok := rawAPIVersion.(string)
@@ -252,8 +260,8 @@ func (f *ComponentFactory) checkWorkloadType() error {
 		if actual.Group != "" {
 			got = fmt.Sprintf("%.64s/%s", actual.Group, got)
 		}
-		return fmt.Errorf("workload type mismatch: expected %s %s; got %s %.64s",
-			expected.GroupVersion(), expected.Kind, got, actual.Kind)
+		return fmt.Errorf("%w: expected %s %s; got %s %.64s",
+			ErrWorkloadTypeMismatch, expected.GroupVersion(), expected.Kind, got, actual.Kind)
 	}
 	return nil
 }

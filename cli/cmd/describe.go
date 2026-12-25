@@ -380,10 +380,12 @@ func noDefinitionForType(token string) error {
 // cluster definition is read, so no hint suggests applying one.
 func unsupportedVersion(resolver *definitions.Resolver, gvk schema.GroupVersionKind, catalogOnly bool) error {
 	var versions []string
+	// The hint names the definition's spelling, so a kind that differs only in case is corrected.
+	covered := gvk.GroupKind()
 	for _, def := range resolver.ListAll() {
 		root := catalog.RootKey(def.Karta)
-		// An active definition is the only claimant of its GVK, so versions stay unique.
-		if def.Status == definitions.StatusActive && root.GroupKind() == gvk.GroupKind() {
+		if def.Status == definitions.StatusActive && root.Group == gvk.Group && strings.EqualFold(root.Kind, gvk.Kind) {
+			covered = root.GroupKind()
 			versions = append(versions, root.Version)
 		}
 	}
@@ -396,11 +398,12 @@ func unsupportedVersion(resolver *definitions.Resolver, gvk schema.GroupVersionK
 	}
 	// Most stable first, as get lists a kind's versions.
 	slices.SortFunc(versions, func(a, b string) int { return version.CompareKubeAwareVersionStrings(b, a) })
-	available := strings.Join(versions, ", ")
+	// An active definition is the only claimant of its GVK, so only kinds that differ in case can repeat a version.
+	available := strings.Join(slices.Compact(versions), ", ")
 	miss := noDefinitionFor(gvk)
 	miss.err = fmt.Errorf("%w; available versions: %s", miss.err, available)
 	miss.subject.Hint = fmt.Sprintf("definitions cover %s at versions: %s; write the manifest at one of them",
-		gvk.GroupKind(), available)
+		covered, available)
 	if !catalogOnly {
 		miss.subject.Hint += ", or apply a Karta definition for this version"
 	}

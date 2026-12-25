@@ -774,7 +774,8 @@ func TestDescribeFileModeUnknownTypeHint(t *testing.T) {
 }
 
 // The covered versions are the ones a retry can resolve: one definition per
-// version, the same group and kind matched exactly, most stable first.
+// version, the same group, most stable first. A kind
+// that differs only in case is named with the definition's spelling.
 func TestUnsupportedVersionNamesResolvableVersions(t *testing.T) {
 	job := func(name, group, version string) *v1alpha1.Karta {
 		return newTestKarta(name, v1alpha1.GroupVersionKind{Group: group, Version: version, Kind: "Job"}, "job", nil)
@@ -785,6 +786,7 @@ func TestUnsupportedVersionNamesResolvableVersions(t *testing.T) {
 		kartas    []*v1alpha1.Karta
 		gvk       schema.GroupVersionKind
 		available string // empty: the plain no-definition miss
+		covered   string // empty: the requested kind and group
 	}{
 		{
 			name: "several versions, most stable first",
@@ -816,9 +818,11 @@ func TestUnsupportedVersionNamesResolvableVersions(t *testing.T) {
 			gvk:    requested,
 		},
 		{
-			name:   "kind differs only in case",
-			kartas: []*v1alpha1.Karta{job("a", "batch", "v1")},
-			gvk:    schema.GroupVersionKind{Group: "batch", Version: "v3", Kind: "job"},
+			name:      "kind differs only in case",
+			kartas:    []*v1alpha1.Karta{job("a", "batch", "v1")},
+			gvk:       schema.GroupVersionKind{Group: "batch", Version: "v3", Kind: "job"},
+			available: "v1",
+			covered:   "Job.batch",
 		},
 		{
 			name:   "group differs only in case",
@@ -838,7 +842,11 @@ func TestUnsupportedVersionNamesResolvableVersions(t *testing.T) {
 			wantHint := noDefinitionHint
 			if tt.available != "" {
 				wantErr += "; available versions: " + tt.available
-				wantHint = "definitions cover " + tt.gvk.GroupKind().String() + " at versions: " + tt.available +
+				covered := tt.covered
+				if covered == "" {
+					covered = tt.gvk.GroupKind().String()
+				}
+				wantHint = "definitions cover " + covered + " at versions: " + tt.available +
 					"; write the manifest at one of them, or apply a Karta definition for this version"
 			}
 			if err.Error() != wantErr {

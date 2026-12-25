@@ -63,4 +63,6 @@ if errors.As(err, &noInstance) {
 | Error message | Cause | Fix |
 | --- | --- | --- |
 | `component <name> not found` | `GetComponent` received a name that no component of the definition has. | Use a name from the definition. Component names are case-sensitive. |
+| `workload is missing apiVersion or kind` | The workload object has an empty `apiVersion` or `kind`. This is common for a typed object that you build in code. The error matches `ErrWorkloadTypeMissing` with `errors.Is`. | Set the group, version, and kind on the object before you create the factory. For an example, refer to [Create a Component Factory](../building-on-workload-map/build-a-controller/use-the-go-library.md#create-a-component-factory). |
+| `workload type mismatch: expected <type>; got <type>` | The `apiVersion` and `kind` of the workload differ from the root kind of the definition. The error matches `ErrWorkloadTypeMismatch` with `errors.Is`. | Use the definition whose root kind matches the workload exactly, including the version. |
 | `invalid karta: ...` | `tree.Build` validates the definition first, and the definition failed validation. | Fix the validation errors that the message lists. For more information, refer to [Troubleshoot Definitions](troubleshoot-definitions.md). |
